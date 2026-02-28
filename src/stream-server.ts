@@ -1,3 +1,4 @@
+import http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { BrowserManager, ScreencastFrame } from './browser.js';
 import { setScreencastFrameCallback } from './actions.js';
@@ -10,10 +11,6 @@ import { setScreencastFrameCallback } from './actions.js';
 export function isAllowedOrigin(origin: string | undefined): boolean {
   // Allow connections with no origin (non-browser clients like CLI tools)
   if (!origin) {
-    return true;
-  }
-  // Allow file:// origins (local HTML files)
-  if (origin.startsWith('file://')) {
     return true;
   }
   // Allow localhost/loopback origins (browser-based stream viewers)
@@ -93,19 +90,86 @@ export type StreamMessage =
   | StatusMessage
   | ErrorMessage;
 
+const VIEWER_HTML = `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>agent-browser stream viewer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #111; color: #ccc; font-family: monospace; display: flex; flex-direction: column; height: 100vh; }
+  #status { padding: 6px 12px; font-size: 13px; background: #222; border-bottom: 1px solid #333; }
+  #status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  #status .dot.on { background: #4c4; }
+  #status .dot.off { background: #c44; }
+  #viewport { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #frame { max-width: 100%; max-height: 100%; }
+</style>
+</head>
+<body>
+<div id="status"><span class="dot off" id="dot"></span><span id="msg">Connecting...</span></div>
+<div id="viewport"><img id="frame"></div>
+<script>
+  var dot = document.getElementById('dot');
+  var msg = document.getElementById('msg');
+  var frame = document.getElementById('frame');
+  var frames = 0;
+  var lastFpsTime = performance.now();
+  var fps = 0;
+
+  function connect() {
+    var ws = new WebSocket('ws://' + location.host);
+    ws.onopen = function() {
+      dot.className = 'dot on';
+      msg.textContent = 'Connected - waiting for frames';
+    };
+    ws.onmessage = function(e) {
+      var data = JSON.parse(e.data);
+      if (data.type === 'frame') {
+        frame.src = 'data:image/jpeg;base64,' + data.data;
+        frames++;
+        var now = performance.now();
+        if (now - lastFpsTime >= 1000) {
+          fps = Math.round(frames * 1000 / (now - lastFpsTime));
+          frames = 0;
+          lastFpsTime = now;
+        }
+        var m = data.metadata;
+        msg.textContent = m.deviceWidth + 'x' + m.deviceHeight + ' | ' + fps + ' fps';
+      }
+    };
+    ws.onclose = function() {
+      dot.className = 'dot off';
+      msg.textContent = 'Disconnected - reconnecting...';
+      frame.src = '';
+      setTimeout(connect, 2000);
+    };
+    ws.onerror = function() { ws.close(); };
+  }
+  connect();
+</script>
+</body>
+</html>`;
+
 /**
  * WebSocket server for streaming browser viewport and receiving input
  */
 export class StreamServer {
+  private httpServer: http.Server | null = null;
   private wss: WebSocketServer | null = null;
   private clients: Set<WebSocket> = new Set();
   private browser: BrowserManager;
   private port: number;
   private isScreencasting: boolean = false;
+  private maxFps: number;
+  private lastFrameTime: number = 0;
+  private pendingFrame: ScreencastFrame | null = null;
+  private pendingTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(browser: BrowserManager, port: number = 9223) {
+  constructor(browser: BrowserManager, port: number = 9223, maxFps: number = 10) {
     this.browser = browser;
     this.port = port;
+    this.maxFps = maxFps;
   }
 
   /**
@@ -117,23 +181,35 @@ export class StreamServer {
         // SECURITY: Bind to localhost only to prevent network exposure.
         // The stream server allows direct input injection (mouse, keyboard, touch)
         // which would be a critical security risk if exposed to the network.
+        this.httpServer = http.createServer((req, res) => {
+          res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+          res.end(VIEWER_HTML);
+        });
+
         this.wss = new WebSocketServer({
-          port: this.port,
-          host: '127.0.0.1',
+          noServer: true,
           // Security: Reject cross-origin WebSocket connections from untrusted origins.
           // This prevents malicious web pages from connecting and injecting input events.
           // Localhost origins are allowed so browser-based stream viewers can connect.
-          verifyClient: (info: {
-            origin: string;
-            secure: boolean;
-            req: import('http').IncomingMessage;
-          }) => {
+          verifyClient: (info: { origin: string; secure: boolean; req: http.IncomingMessage }) => {
             if (isAllowedOrigin(info.origin)) {
               return true;
             }
             console.log(`[StreamServer] Rejected connection from origin: ${info.origin}`);
             return false;
           },
+        });
+
+        this.httpServer.on('upgrade', (req, socket, head) => {
+          const origin = req.headers.origin;
+          if (!isAllowedOrigin(origin)) {
+            console.log(`[StreamServer] Rejected connection from origin: ${origin}`);
+            socket.destroy();
+            return;
+          }
+          this.wss!.handleUpgrade(req, socket, head, (ws) => {
+            this.wss!.emit('connection', ws, req);
+          });
         });
 
         this.wss.on('connection', (ws) => {
@@ -145,8 +221,8 @@ export class StreamServer {
           reject(error);
         });
 
-        this.wss.on('listening', () => {
-          console.log(`[StreamServer] Listening on port ${this.port}`);
+        this.httpServer.listen(this.port, '127.0.0.1', () => {
+          console.log(`[StreamServer] Listening on http://127.0.0.1:${this.port}`);
 
           // Set up the screencast frame callback
           setScreencastFrameCallback((frame) => {
@@ -154,6 +230,10 @@ export class StreamServer {
           });
 
           resolve();
+        });
+
+        this.httpServer.on('error', (error) => {
+          reject(error);
         });
       } catch (error) {
         reject(error);
@@ -170,6 +250,13 @@ export class StreamServer {
       await this.stopScreencast();
     }
 
+    // Clear pending frame timer
+    if (this.pendingTimer) {
+      clearTimeout(this.pendingTimer);
+      this.pendingTimer = null;
+    }
+    this.pendingFrame = null;
+
     // Clear the callback
     setScreencastFrameCallback(null);
 
@@ -179,11 +266,15 @@ export class StreamServer {
     }
     this.clients.clear();
 
-    // Close the server
+    // Close the servers
     if (this.wss) {
-      return new Promise((resolve) => {
-        this.wss!.close(() => {
-          this.wss = null;
+      this.wss.close();
+      this.wss = null;
+    }
+    if (this.httpServer) {
+      await new Promise<void>((resolve) => {
+        this.httpServer!.close(() => {
+          this.httpServer = null;
           resolve();
         });
       });
@@ -289,6 +380,39 @@ export class StreamServer {
    * Broadcast a frame to all connected clients
    */
   private broadcastFrame(frame: ScreencastFrame): void {
+    const now = performance.now();
+    const minInterval = 1000 / this.maxFps;
+    const elapsed = now - this.lastFrameTime;
+
+    if (elapsed < minInterval) {
+      // Buffer the frame and schedule a flush for the remaining interval
+      this.pendingFrame = frame;
+      if (!this.pendingTimer) {
+        this.pendingTimer = setTimeout(() => {
+          this.pendingTimer = null;
+          if (this.pendingFrame) {
+            const f = this.pendingFrame;
+            this.pendingFrame = null;
+            this.emitFrame(f);
+          }
+        }, minInterval - elapsed);
+      }
+      return;
+    }
+
+    // Clear any pending flush since we're emitting now
+    this.pendingFrame = null;
+    if (this.pendingTimer) {
+      clearTimeout(this.pendingTimer);
+      this.pendingTimer = null;
+    }
+
+    this.emitFrame(frame);
+  }
+
+  private emitFrame(frame: ScreencastFrame): void {
+    this.lastFrameTime = performance.now();
+
     const message: FrameMessage = {
       type: 'frame',
       data: frame.data,

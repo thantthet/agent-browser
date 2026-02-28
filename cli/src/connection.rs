@@ -226,6 +226,9 @@ pub struct DaemonOptions<'a> {
     pub allowed_domains: Option<&'a [String]>,
     pub action_policy: Option<&'a str>,
     pub confirm_actions: Option<&'a str>,
+    pub stream_port: Option<u16>,
+    pub stream_fps: Option<u16>,
+    pub captcha_api_key: Option<&'a str>,
 }
 
 fn apply_daemon_env(cmd: &mut Command, session: &str, opts: &DaemonOptions) {
@@ -285,6 +288,15 @@ fn apply_daemon_env(cmd: &mut Command, session: &str, opts: &DaemonOptions) {
     }
     if let Some(ca) = opts.confirm_actions {
         cmd.env("AGENT_BROWSER_CONFIRM_ACTIONS", ca);
+    }
+    if let Some(sp) = opts.stream_port {
+        cmd.env("AGENT_BROWSER_STREAM_PORT", sp.to_string());
+    }
+    if let Some(sf) = opts.stream_fps {
+        cmd.env("AGENT_BROWSER_STREAM_FPS", sf.to_string());
+    }
+    if let Some(ck) = opts.captcha_api_key {
+        cmd.env("AGENT_BROWSER_CAPTCHA_API_KEY", ck);
     }
 }
 

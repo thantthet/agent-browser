@@ -41,6 +41,9 @@ pub struct Config {
     pub action_policy: Option<String>,
     pub confirm_actions: Option<String>,
     pub confirm_interactive: Option<bool>,
+    pub stream_port: Option<u16>,
+    pub stream_fps: Option<u16>,
+    pub captcha_api_key: Option<String>,
 }
 
 impl Config {
@@ -82,6 +85,9 @@ impl Config {
             action_policy: other.action_policy.or(self.action_policy),
             confirm_actions: other.confirm_actions.or(self.confirm_actions),
             confirm_interactive: other.confirm_interactive.or(self.confirm_interactive),
+            stream_port: other.stream_port.or(self.stream_port),
+            stream_fps: other.stream_fps.or(self.stream_fps),
+            captcha_api_key: other.captcha_api_key.or(self.captcha_api_key),
         }
     }
 }
@@ -234,6 +240,9 @@ pub struct Flags {
     pub action_policy: Option<String>,
     pub confirm_actions: Option<String>,
     pub confirm_interactive: bool,
+    pub stream_port: Option<u16>,
+    pub stream_fps: Option<u16>,
+    pub captcha_api_key: Option<String>,
 
     // Track which launch-time options were explicitly passed via CLI
     // (as opposed to being set only via environment variables)
@@ -333,6 +342,15 @@ pub fn parse_flags(args: &[String]) -> Flags {
             .or(config.confirm_actions),
         confirm_interactive: env_var_is_truthy("AGENT_BROWSER_CONFIRM_INTERACTIVE")
             || config.confirm_interactive.unwrap_or(false),
+        stream_port: env::var("AGENT_BROWSER_STREAM_PORT").ok()
+            .and_then(|s| s.parse().ok())
+            .or(config.stream_port),
+        stream_fps: env::var("AGENT_BROWSER_STREAM_FPS").ok()
+            .and_then(|s| s.parse().ok())
+            .or(config.stream_fps),
+        captcha_api_key: env::var("AGENT_BROWSER_CAPTCHA_API_KEY").ok()
+            .or(env::var("TWOCAPTCHA_API_KEY").ok())
+            .or(config.captcha_api_key),
         cli_executable_path: false,
         cli_extensions: false,
         cli_profile: false,

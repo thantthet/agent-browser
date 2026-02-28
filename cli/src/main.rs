@@ -359,6 +359,9 @@ fn main() {
         allowed_domains: flags.allowed_domains.as_deref(),
         action_policy: flags.action_policy.as_deref(),
         confirm_actions: flags.confirm_actions.as_deref(),
+        stream_port: flags.stream_port,
+        stream_fps: flags.stream_fps,
+        captcha_api_key: flags.captcha_api_key.as_deref(),
     };
     let daemon_result = match ensure_daemon(&flags.session, &daemon_opts) {
         Ok(result) => result,

@@ -352,8 +352,12 @@ export async function startDaemon(options?: {
       ? parseInt(process.env.AGENT_BROWSER_STREAM_PORT, 10)
       : 0);
 
+  const streamMaxFps = process.env.AGENT_BROWSER_STREAM_FPS
+    ? parseInt(process.env.AGENT_BROWSER_STREAM_FPS, 10)
+    : 10;
+
   if (streamPort > 0 && !isIOS && manager instanceof BrowserManager) {
-    streamServer = new StreamServer(manager, streamPort);
+    streamServer = new StreamServer(manager, streamPort, streamMaxFps);
     await streamServer.start();
 
     // Write stream port to file for clients to discover
