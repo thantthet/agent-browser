@@ -45,6 +45,7 @@ export interface NavigateCommand extends BaseCommand {
   url: string;
   waitUntil?: 'load' | 'domcontentloaded' | 'networkidle';
   headers?: Record<string, string>;
+  stealth?: boolean;
 }
 
 export interface ClickCommand extends BaseCommand {

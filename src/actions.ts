@@ -166,6 +166,7 @@ import { successResponse, errorResponse, parseCommand } from './protocol.js';
 import { diffSnapshots, diffScreenshots } from './diff.js';
 import { getEnhancedSnapshot } from './snapshot.js';
 import { solveCaptcha, reportBadCaptcha } from './captcha.js';
+import { setupDevtoolsBypass } from './stealth.js';
 
 // Callback for screencast frames - will be set by the daemon when streaming is active
 let screencastFrameCallback: ((frame: ScreencastFrame) => void) | null = null;
@@ -623,6 +624,11 @@ async function handleNavigate(
   browser.checkDomainAllowed(command.url);
 
   const page = browser.getPage();
+
+  // Set up stealth bypass routes before navigation
+  if (command.stealth) {
+    await setupDevtoolsBypass(page.context());
+  }
 
   // If headers are provided, set up scoped headers for this origin
   if (command.headers && Object.keys(command.headers).length > 0) {

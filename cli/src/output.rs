@@ -760,12 +760,15 @@ pub fn print_command_help(command: &str) -> bool {
             r##"
 agent-browser open - Navigate to a URL
 
-Usage: agent-browser open <url>
+Usage: agent-browser open <url> [options]
 
 Navigates the browser to the specified URL. If no protocol is provided,
 https:// is automatically prepended.
 
 Aliases: goto, navigate
+
+Options:
+  --stealth            Bypass devtools/automation detection before loading
 
 Global Options:
   --json               Output as JSON
@@ -773,10 +776,18 @@ Global Options:
   --headers <json>     Set HTTP headers (scoped to this origin)
   --headed             Show browser window
 
+The --stealth flag sets up context-level route handlers that:
+  1. Intercept devtools-detector library scripts and replace with no-op stubs
+  2. Inject a neutralizer into all HTML documents that strips debugger
+     statements from dynamically created functions and freezes
+     window.devtoolsFormatters
+Once enabled, the bypass applies to all subsequent navigations in the context.
+
 Examples:
   agent-browser open example.com
   agent-browser open https://github.com
   agent-browser open localhost:3000
+  agent-browser open https://example.com --stealth
   agent-browser open api.example.com --headers '{"Authorization": "Bearer token"}'
     # ^ Headers only sent to api.example.com, not other domains
 "##
@@ -2280,7 +2291,7 @@ agent-browser - fast browser automation CLI for AI agents
 Usage: agent-browser <command> [args] [options]
 
 Core Commands:
-  open <url>                 Navigate to URL
+  open <url> [--stealth]     Navigate to URL (--stealth bypasses devtools detection)
   click <sel>                Click element (or @ref)
   dblclick <sel>             Double-click element
   type <sel> <text>          Type into element

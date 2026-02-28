@@ -111,7 +111,11 @@ pub fn parse_command(args: &[String], flags: &Flags) -> Result<Value, ParseError
             } else {
                 format!("https://{}", url)
             };
+            let stealth = rest.iter().any(|arg| *arg == "--stealth");
             let mut nav_cmd = json!({ "id": id, "action": "navigate", "url": url });
+            if stealth {
+                nav_cmd["stealth"] = json!(true);
+            }
             // If --headers flag is set, include headers (scoped to this origin)
             if let Some(ref headers_json) = flags.headers {
                 let headers = serde_json::from_str::<serde_json::Value>(headers_json)
