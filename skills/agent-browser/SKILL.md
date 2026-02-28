@@ -49,6 +49,7 @@ agent-browser open https://example.com && agent-browser wait --load networkidle 
 ```bash
 # Navigation
 agent-browser open <url>              # Navigate (aliases: goto, navigate)
+agent-browser open <url> --stealth    # Navigate with devtools detection bypass
 agent-browser close                   # Close browser
 
 # Snapshot
@@ -218,6 +219,37 @@ AGENT_BROWSER_COLOR_SCHEME=dark agent-browser open https://example.com
 # Or set during session (persists for subsequent commands)
 agent-browser set media dark
 ```
+
+### Stealth Mode (Anti-Detection Bypass)
+
+```bash
+# Bypass devtools-detector and debugger-timing detection
+agent-browser open https://protected-site.com --stealth
+
+# The bypass applies to all subsequent navigations in the context
+agent-browser open https://another-page.com  # Still protected
+```
+
+The `--stealth` flag neutralizes common anti-automation techniques:
+- Replaces devtools-detector libraries with no-op stubs
+- Patches `Function` constructor to strip `debugger` statements
+- Freezes `window.devtoolsFormatters` to prevent detection
+- Strips CSP headers that might interfere
+
+### Captcha Solving
+
+```bash
+# Auto-detect and solve captcha on current page (requires 2Captcha API key)
+export AGENT_BROWSER_CAPTCHA_API_KEY="your-2captcha-key"
+agent-browser open https://example.com/login
+agent-browser captcha solve
+agent-browser captcha solve --timeout 180  # Custom timeout in seconds
+
+# Report bad solution for refund
+agent-browser captcha report-bad <captcha-id>
+```
+
+Supported types: reCAPTCHA v2/v3, hCaptcha, Cloudflare Turnstile, Cloudflare Challenge.
 
 ### Visual Browser (Debugging)
 
