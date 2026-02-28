@@ -138,6 +138,8 @@ import type {
   DiffScreenshotCommand,
   DiffUrlCommand,
   AuthLoginCommand,
+  CaptchaSolveCommand,
+  CaptchaReportCommand,
   ConfirmCommand,
   DenyCommand,
   Annotation,
@@ -163,6 +165,7 @@ import type {
 import { successResponse, errorResponse, parseCommand } from './protocol.js';
 import { diffSnapshots, diffScreenshots } from './diff.js';
 import { getEnhancedSnapshot } from './snapshot.js';
+import { solveCaptcha, reportBadCaptcha } from './captcha.js';
 
 // Callback for screencast frames - will be set by the daemon when streaming is active
 let screencastFrameCallback: ((frame: ScreencastFrame) => void) | null = null;
@@ -593,6 +596,10 @@ async function dispatchAction(command: Command, browser: BrowserManager): Promis
       return await handleDiffUrl(command, browser);
     case 'auth_login':
       return await handleAuthLogin(command, browser);
+    case 'captcha_solve':
+      return await handleCaptchaSolve(command, browser);
+    case 'captcha_report':
+      return await handleCaptchaReport(command);
     default: {
       // TypeScript narrows to never here, but we handle it for safety
       const unknownCommand = command as { id: string; action: string };
@@ -2829,4 +2836,20 @@ function handleDeny(command: DenyCommand): Response {
     return errorResponse(command.id, `No pending confirmation with id '${command.confirmationId}'`);
   }
   return successResponse(command.id, { denied: true });
+}
+
+async function handleCaptchaSolve(
+  command: CaptchaSolveCommand,
+  browser: BrowserManager
+): Promise<Response> {
+  const page = browser.getPage();
+  const startTime = Date.now();
+  const result = await solveCaptcha(page, { timeout: command.timeout });
+  const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+  return successResponse(command.id, { ...result, elapsed: parseFloat(elapsed) });
+}
+
+async function handleCaptchaReport(command: CaptchaReportCommand): Promise<Response> {
+  const result = await reportBadCaptcha(command.captchaId);
+  return successResponse(command.id, result);
 }

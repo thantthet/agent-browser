@@ -155,6 +155,9 @@ const ACTION_CATEGORIES: Record<string, string> = {
   input_keyboard: '_internal',
   input_touch: '_internal',
 
+  captcha_solve: 'eval',
+  captcha_report: '_internal',
+
   auth_save: '_internal',
   auth_login: '_internal',
   auth_list: '_internal',

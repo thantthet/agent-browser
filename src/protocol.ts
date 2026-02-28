@@ -913,6 +913,16 @@ const authShowSchema = baseCommandSchema.extend({
   name: authProfileName,
 });
 
+const captchaSolveSchema = baseCommandSchema.extend({
+  action: z.literal('captcha_solve'),
+  timeout: z.number().positive().optional(),
+});
+
+const captchaReportSchema = baseCommandSchema.extend({
+  action: z.literal('captcha_report'),
+  captchaId: z.string().min(1),
+});
+
 const confirmSchema = baseCommandSchema.extend({
   action: z.literal('confirm'),
   confirmationId: z.string().min(1),
@@ -1060,6 +1070,8 @@ const commandSchema = z.discriminatedUnion('action', [
   diffSnapshotSchema,
   diffScreenshotSchema,
   diffUrlSchema,
+  captchaSolveSchema,
+  captchaReportSchema,
   confirmSchema,
   denySchema,
   authSaveSchema,

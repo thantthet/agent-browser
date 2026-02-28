@@ -1032,7 +1032,9 @@ export type Command =
   | AuthDeleteCommand
   | AuthShowCommand
   | ConfirmCommand
-  | DenyCommand;
+  | DenyCommand
+  | CaptchaSolveCommand
+  | CaptchaReportCommand;
 
 export interface AuthSaveCommand extends BaseCommand {
   action: 'auth_save';
@@ -1062,6 +1064,16 @@ export interface AuthDeleteCommand extends BaseCommand {
 export interface AuthShowCommand extends BaseCommand {
   action: 'auth_show';
   name: string;
+}
+
+export interface CaptchaSolveCommand extends BaseCommand {
+  action: 'captcha_solve';
+  timeout?: number;
+}
+
+export interface CaptchaReportCommand extends BaseCommand {
+  action: 'captcha_report';
+  captchaId: string;
 }
 
 export interface ConfirmCommand extends BaseCommand {

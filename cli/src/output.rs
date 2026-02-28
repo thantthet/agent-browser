@@ -634,6 +634,38 @@ pub fn print_response_with_opts(resp: &Response, action: Option<&str>, opts: &Ou
             println!("{}", note);
             return;
         }
+        // Captcha solve
+        if let Some(obj) = data.as_object() {
+            if action == Some("captcha_solve") {
+                let solved = obj.get("solved").and_then(|v| v.as_bool()).unwrap_or(false);
+                let captcha_type = obj.get("type").and_then(|v| v.as_str()).unwrap_or("unknown");
+                if solved {
+                    let elapsed = obj.get("elapsed").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                    let captcha_id = obj.get("captchaId").and_then(|v| v.as_str()).unwrap_or("");
+                    if captcha_id.is_empty() {
+                        println!("{} {} solved in {:.1}s", color::success_indicator(), captcha_type, elapsed);
+                    } else {
+                        println!("{} {} solved in {:.1}s (id: {})", color::success_indicator(), captcha_type, elapsed, captcha_id);
+                    }
+                } else {
+                    let error = obj.get("error").and_then(|v| v.as_str()).unwrap_or("Unknown error");
+                    eprintln!("{} {}", color::error_indicator(), error);
+                }
+                return;
+            }
+            if action == Some("captcha_report") {
+                let reported = obj.get("reported").and_then(|v| v.as_bool()).unwrap_or(false);
+                let captcha_id = obj.get("captchaId").and_then(|v| v.as_str()).unwrap_or("");
+                if reported {
+                    println!("{} Reported bad captcha (id: {})", color::success_indicator(), captcha_id);
+                } else {
+                    let error = obj.get("error").and_then(|v| v.as_str()).unwrap_or("Failed to report");
+                    eprintln!("{} {}", color::error_indicator(), error);
+                }
+                return;
+            }
+        }
+
         // Auth list
         if let Some(profiles) = data.get("profiles").and_then(|v| v.as_array()) {
             if profiles.is_empty() {
@@ -1750,6 +1782,32 @@ Examples:
 "##
         }
 
+        // === Captcha ===
+        "captcha" => {
+            r##"
+agent-browser captcha - Detect and solve CAPTCHAs using 2Captcha API
+
+Usage: agent-browser captcha <subcommand> [args]
+
+Subcommands:
+  solve [--timeout <s>]      Auto-detect and solve captcha on current page
+  report-bad <captcha-id>    Report bad solution for 2Captcha refund
+
+Supported Types:
+  reCAPTCHA v2/v3, hCaptcha, Cloudflare Turnstile, Cloudflare Challenge
+
+Environment Variables:
+  AGENT_BROWSER_CAPTCHA_API_KEY   2Captcha API key (preferred)
+  TWOCAPTCHA_API_KEY              2Captcha API key (fallback)
+
+Examples:
+  agent-browser open https://example.com/login
+  agent-browser captcha solve
+  agent-browser captcha solve --timeout 180
+  agent-browser captcha report-bad 12345678
+"##
+        }
+
         // === Confirm/Deny ===
         "confirm" | "deny" => {
             r##"
@@ -2302,6 +2360,10 @@ Auth Vault:
   auth list                  List saved auth profiles
   auth show <name>           Show auth profile metadata
   auth delete <name>         Delete auth profile
+
+Captcha:
+  captcha solve [--timeout s]  Auto-detect and solve captcha on current page
+  captcha report-bad <id>      Report bad solution for 2Captcha refund
 
 Confirmation:
   confirm <id>               Approve a pending action

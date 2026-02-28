@@ -673,6 +673,50 @@ pub fn parse_command(args: &[String], flags: &Flags) -> Result<Value, ParseError
             }
         }
 
+        // === Captcha Solving ===
+        "captcha" => {
+            let sub = rest.first().map(|s| s.as_ref());
+            match sub {
+                Some("solve") => {
+                    let mut timeout = None;
+                    let mut j = 1;
+                    while j < rest.len() {
+                        match rest[j].as_ref() {
+                            "--timeout" => {
+                                timeout = rest.get(j + 1).and_then(|v| v.parse::<f64>().ok());
+                                j += 1;
+                            }
+                            other => {
+                                if other.starts_with("--") {
+                                    return Err(ParseError::InvalidValue {
+                                        message: format!("unknown flag '{}' for captcha solve", other),
+                                        usage: "agent-browser captcha solve [--timeout <seconds>]",
+                                    });
+                                }
+                            }
+                        }
+                        j += 1;
+                    }
+                    let mut cmd = json!({ "id": id, "action": "captcha_solve" });
+                    if let Some(t) = timeout {
+                        cmd["timeout"] = json!(t);
+                    }
+                    Ok(cmd)
+                }
+                Some("report-bad") | Some("report") => {
+                    let captcha_id = rest.get(1).ok_or_else(|| ParseError::MissingArguments {
+                        context: "captcha report-bad".to_string(),
+                        usage: "agent-browser captcha report-bad <captcha-id>",
+                    })?;
+                    Ok(json!({ "id": id, "action": "captcha_report", "captchaId": captcha_id }))
+                }
+                _ => Err(ParseError::UnknownSubcommand {
+                    subcommand: sub.unwrap_or("(none)").to_string(),
+                    valid_options: &["solve", "report-bad"],
+                }),
+            }
+        }
+
         // === Action Confirmation ===
         "confirm" => {
             let cid = rest.first().ok_or_else(|| ParseError::MissingArguments {
